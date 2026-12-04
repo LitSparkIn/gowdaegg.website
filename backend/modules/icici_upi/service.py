@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import time
 import uuid
 from decimal import Decimal, InvalidOperation
 
@@ -22,7 +24,7 @@ class ICICIUPIPaymentValidationError(ValueError):
 
 
 class ICICIUPIPaymentService:
-    TERMINAL_STATUSES = {"SUCCESS", "FAILED", "QR_FAILED"}
+    STATUS_COOLDOWN_SECONDS = 10
     FAILURE_STATUSES = {"FAIL", "FAILED", "FAILURE", "REJECT", "REJECTED"}
 
     def __init__(self, db: AsyncIOMotorDatabase, client: ICICIUPIClient | None = None):
@@ -136,25 +138,80 @@ class ICICIUPIPaymentService:
         self, payment_id: str, shop_id: str, refresh: bool = True
     ) -> dict:
         payment = await self.db.upi_payments.find_one(
-            {"id": payment_id, "shop_id": shop_id}, {"_id": 0}
+            {
+                "shop_id": shop_id,
+                "$or": [{"id": payment_id}, {"merchant_transaction_id": payment_id}],
+            },
+            {"_id": 0},
         )
         if not payment:
             raise ICICIUPIPaymentNotFoundError("UPI payment was not found")
 
+        if refresh and payment.get("status") == "PENDING":
+            try:
+                payment = await self.refresh_status(payment)
+            except (ICICIUPIRequestError, ICICIUPIPaymentValidationError):
+                logger.warning("ICICI status could not be verified for payment %s", payment["id"])
+                payment = await self.db.upi_payments.find_one(
+                    {"id": payment["id"]}, {"_id": 0}
+                )
         if payment.get("status") == "SUCCESS" and not payment.get("collection_id"):
             await self._ensure_collection(payment)
             payment = await self.db.upi_payments.find_one(
-                {"id": payment_id}, {"_id": 0}
+                {"id": payment["id"]}, {"_id": 0}
             )
-        elif refresh and payment.get("status") not in self.TERMINAL_STATUSES:
-            payment = await self.refresh_status(payment)
         return self._public_payment(payment)
 
-    async def refresh_status(self, payment: dict) -> dict:
-        payload = await self.client.get_transaction_status(
-            payment["merchant_transaction_id"]
+    async def refresh_status(self, payment: dict, *, from_callback: bool = False) -> dict:
+        payment_id = payment["id"]
+        now = time.time()
+        token = uuid.uuid4().hex
+        timeout = settings.ICICI_UPI_TIMEOUT_SECONDS
+        query = {
+            "id": payment_id,
+            "status": {"$in": ["PENDING", "FAILED"] if from_callback else ["PENDING"]},
+            "$or": [
+                {"status_check_lease_until": {"$exists": False}},
+                {"status_check_lease_until": {"$lte": now}},
+            ],
+        }
+        if not from_callback:
+            query["$and"] = [{"$or": [
+                {"next_status_check_at": {"$exists": False}},
+                {"next_status_check_at": {"$lte": now}},
+            ]}]
+        claimed = await self.db.upi_payments.find_one_and_update(
+            query,
+            {"$set": {
+                "status_check_token": token,
+                "status_check_lease_until": now + timeout + 15,
+            }},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
         )
-        return await self._apply_bank_status(payment, payload, "STATUS_API")
+        if not claimed:
+            current = await self.db.upi_payments.find_one({"id": payment_id}, {"_id": 0})
+            if from_callback and current["status"] in {"INITIATED", "PENDING", "FAILED"}:
+                raise ICICIUPIRequestError("Payment status verification is already in progress or QR setup is incomplete")
+            return current
+
+        try:
+            try:
+                payload = await asyncio.wait_for(
+                    self.client.get_transaction_status(claimed["merchant_transaction_id"]),
+                    timeout=timeout,
+                )
+            except asyncio.TimeoutError as exc:
+                raise ICICIUPIRequestError("ICICI status verification timed out") from exc
+            return await self._apply_bank_status(claimed, payload)
+        finally:
+            await self.db.upi_payments.update_one(
+                {"id": payment_id, "status_check_token": token},
+                {
+                    "$set": {"next_status_check_at": time.time() + self.STATUS_COOLDOWN_SECONDS},
+                    "$unset": {"status_check_token": "", "status_check_lease_until": ""},
+                },
+            )
 
     async def process_callback(self, envelope: dict) -> dict:
         payload = self.client.decrypt_callback(envelope)
@@ -173,24 +230,12 @@ class ICICIUPIPaymentService:
             raise ICICIUPIPaymentNotFoundError("UPI payment was not found")
 
         self._validate_bank_payload(payment, payload)
-        if self.normalize_status(payload) == "SUCCESS":
-            # Hybrid callback encryption provides confidentiality but does not
-            # by itself authenticate the sender. Confirm every claimed success
-            # with ICICI's status API before creating a collection.
-            now = get_ist_now().isoformat()
-            await self.db.upi_payments.update_one(
-                {"id": payment["id"]},
-                {
-                    "$set": {
-                        "callback_payload": payload,
-                        "callback_claimed_status": "SUCCESS",
-                        "callback_received_at": now,
-                        "updated_at": now,
-                    }
-                },
-            )
-            return await self.refresh_status(payment)
-        return await self._apply_bank_status(payment, payload, "CALLBACK")
+        # Encryption alone does not authenticate the sender. Treat the callback
+        # as a trigger and obtain every outcome directly from ICICI.
+        if payment.get("status") == "SUCCESS":
+            await self._ensure_collection(payment)
+            return await self.db.upi_payments.find_one({"id": payment["id"]}, {"_id": 0})
+        return await self.refresh_status(payment, from_callback=True)
 
     def _validate_bank_payload(self, payment: dict, payload: dict) -> None:
         merchant_id = str(payload.get("merchantId") or payload.get("merchantID") or "")
@@ -203,28 +248,38 @@ class ICICIUPIPaymentService:
         bank_amount = payload.get("PayerAmount")
         if bank_amount is None:
             bank_amount = payload.get("amount", payload.get("Amount"))
-        if bank_amount is not None and self._money(bank_amount) != self._money(
-            payment["amount"]
-        ):
-            raise ICICIUPIPaymentValidationError("ICICI payment amount does not match")
+        if bank_amount is not None:
+            try:
+                amount_matches = Decimal(str(bank_amount)) == self._money(payment["amount"])
+            except InvalidOperation:
+                amount_matches = False
+            if not amount_matches:
+                raise ICICIUPIPaymentValidationError("ICICI payment amount does not match")
 
-    async def _apply_bank_status(
-        self, payment: dict, payload: dict, source: str
-    ) -> dict:
+        merchant_ref = payload.get("merchantTranId") or payload.get("merchantTransactionId")
+        qr_ref = payload.get("refId") or payload.get("refID") or payload.get("refid")
+        if merchant_ref and str(merchant_ref) != payment["merchant_transaction_id"]:
+            raise ICICIUPIPaymentValidationError("ICICI merchant transaction ID does not match")
+        if qr_ref and payment.get("ref_id") and str(qr_ref) != str(payment["ref_id"]):
+            raise ICICIUPIPaymentValidationError("ICICI QR reference does not match")
+        if self.normalize_status(payload) == "SUCCESS":
+            matched_reference = merchant_ref or (qr_ref and payment.get("ref_id"))
+            if not matched_reference or bank_amount is None:
+                raise ICICIUPIPaymentValidationError(
+                    "ICICI success response is missing a matching reference or amount"
+                )
+
+    async def _apply_bank_status(self, payment: dict, payload: dict) -> dict:
         self._validate_bank_payload(payment, payload)
 
         status = self.normalize_status(payload)
-        current_status = payment.get("status")
-        # A confirmed success is irreversible. Likewise, do not move a final
-        # failure back to pending if an older notification arrives later.
-        if current_status == "SUCCESS":
-            status = "SUCCESS"
-        elif current_status == "FAILED" and status != "SUCCESS":
-            status = "FAILED"
+        protected_statuses = ["SUCCESS", "QR_FAILED"]
+        if status != "SUCCESS":
+            protected_statuses.append("FAILED")
         now = get_ist_now().isoformat()
         update = {
             "status": status,
-            "status_source": source,
+            "status_source": "STATUS_API",
             "status_message": payload.get("RespCodeDescription")
             or payload.get("respCodeDescription")
             or payload.get("message"),
@@ -234,17 +289,18 @@ class ICICIUPIPaymentService:
             or payload.get("response"),
             "bank_payload": payload,
             "updated_at": now,
+            "last_status_checked_at": now,
         }
-        if source == "CALLBACK":
-            update["callback_received_at"] = now
-        else:
-            update["last_status_checked_at"] = now
 
-        await self.db.upi_payments.update_one(
-            {"id": payment["id"]}, {"$set": update}
+        payment = await self.db.upi_payments.find_one_and_update(
+            {"id": payment["id"], "status": {"$nin": protected_statuses}},
+            {"$set": update},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        ) or await self.db.upi_payments.find_one(
+            {"merchant_transaction_id": payment["merchant_transaction_id"]}, {"_id": 0}
         )
-        payment.update(update)
-        if status == "SUCCESS":
+        if payment["status"] == "SUCCESS":
             await self._ensure_collection(payment)
             payment = await self.db.upi_payments.find_one(
                 {"id": payment["id"]}, {"_id": 0}
@@ -295,7 +351,7 @@ class ICICIUPIPaymentService:
             "previous_tray_balance": int(shop.get("tray_balance", 0)),
             "current_tray_balance": int(shop.get("tray_balance", 0)),
             "current_dues": current_dues,
-            "transaction_type": "Collection",
+            "transaction_type": "Payment",
             "image_url": None,
             "sale_date": now.strftime("%Y-%m-%d"),
             "sale_time": now.strftime("%H:%M:%S"),

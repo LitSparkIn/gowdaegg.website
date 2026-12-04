@@ -58,6 +58,9 @@ class SaleRepository:
                     ]
                 })
         
+            elif transaction_type == "Payment":
+                and_conditions.append({"transaction_type": "Payment"})
+
         # Handle has_image filter
         if has_image:
             if has_image == "with":

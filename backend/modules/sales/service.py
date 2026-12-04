@@ -556,6 +556,9 @@ class SaleService:
         if not shop:
             raise BadRequestException("Shop not found")
         
+        if sale.get("transaction_type") == "Payment":
+            raise BadRequestException("Bank-confirmed payments cannot be edited")
+
         # Calculate new values
         order_amount = request.crates * 30 * request.price
         shop_previous_dues = sale.get("shop_previous_dues", 0)
@@ -671,6 +674,8 @@ class SaleService:
         sale = await self.db.sales.find_one({"id": sale_id}, {"_id": 0})
         if not sale:
             raise NotFoundException(f"Sale with id '{sale_id}' not found")
+        if sale.get("transaction_type") == "Payment":
+            raise BadRequestException("Bank-confirmed payments cannot be edited")
         
         shop_id = sale["shop_id"]
         sale_date = sale["sale_date"]
@@ -817,6 +822,8 @@ class SaleService:
         sale = await self.db.sales.find_one({"id": sale_id}, {"_id": 0})
         if not sale:
             raise NotFoundException(f"Sale with id '{sale_id}' not found")
+        if sale.get("transaction_type") == "Payment":
+            raise BadRequestException("Bank-confirmed payments cannot be edited")
         
         shop_id = sale["shop_id"]
         sale_date = sale["sale_date"]

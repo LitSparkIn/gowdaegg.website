@@ -121,7 +121,10 @@ async def get_dashboard_data(
         {"$match": {"sale_date": today}},
         {"$group": {
             "_id": {
-                "$cond": [{"$gt": ["$crates", 0]}, "Sale", "Collection"]
+                "$ifNull": [
+                    "$transaction_type",
+                    {"$cond": [{"$gt": ["$crates", 0]}, "Sale", "Collection"]},
+                ]
             },
             "count": {"$sum": 1},
             "amount": {"$sum": "$collected_amount"}

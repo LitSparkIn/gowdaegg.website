@@ -940,6 +940,7 @@ const TransactionReportPage = () => {
                   <SelectItem value="all">All Types</SelectItem>
                   <SelectItem value="Sale">Sale</SelectItem>
                   <SelectItem value="Collection">Collection</SelectItem>
+                  <SelectItem value="Payment">Payment</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1338,7 +1339,7 @@ const TransactionReportPage = () => {
                         No Image
                       </span>
                     )}
-                    {!isReadOnly && (
+                    {!isReadOnly && sale.transaction_type !== "Payment" && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1365,7 +1366,7 @@ const TransactionReportPage = () => {
                       )}
                       WhatsApp
                     </Button>
-                    {!isReadOnly && (
+                    {!isReadOnly && sale.transaction_type !== "Payment" && (
                       <Button
                         size="sm"
                         onClick={() => handleEditClick(sale)}
@@ -1376,7 +1377,7 @@ const TransactionReportPage = () => {
                         Edit
                       </Button>
                     )}
-                    {isSuperadmin && (
+                    {isSuperadmin && sale.transaction_type !== "Payment" && (
                       <>
                         {/* Recalculate button hidden per user request */}
                         <Button

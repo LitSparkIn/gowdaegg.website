@@ -141,7 +141,7 @@ async def get_all_sales_admin(
     to_date: Optional[str] = Query(None, description="Filter to date (YYYY-MM-DD)"),
     salesman_id: Optional[str] = Query(None, description="Filter by salesman ID"),
     shop_id: Optional[str] = Query(None, description="Filter by shop ID"),
-    transaction_type: Optional[str] = Query(None, description="Filter by transaction type (Sale/Collection)"),
+    transaction_type: Optional[str] = Query(None, description="Filter by transaction type (Sale/Collection/Payment)"),
     payment_type: Optional[str] = Query(None, description="Filter by payment type (Cash/Cheque/Online/Bill)"),
     route_id: Optional[str] = Query(None, description="Filter by route ID"),
     has_image: Optional[str] = Query(None, description="Filter by image (with/without)"),
@@ -484,7 +484,7 @@ async def recalculate_shop_dues(
             new_tray = running_tray + crates - return_tray
             
             # Determine transaction type
-            transaction_type = "Collection" if crates == 0 else "Sale"
+            transaction_type = txn.get("transaction_type") or ("Collection" if crates == 0 else "Sale")
             
             # Update the transaction
             update_result = await db.sales.update_one(
@@ -605,6 +605,9 @@ async def full_edit_sale(
         if not sale:
             raise HTTPException(status_code=404, detail="Sale not found")
         
+        if sale.get("transaction_type") == "Payment":
+            raise HTTPException(status_code=400, detail="Bank-confirmed payments cannot be edited")
+
         # Determine transaction type
         transaction_type = "Collection" if crates == 0 else "Sale"
         

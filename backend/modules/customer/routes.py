@@ -105,18 +105,31 @@ async def get_payments(
     )
 
 
+@router.get("/customer-payments")
+async def get_customer_payments(
+    service: CustomerService = Depends(get_customer_service),
+    current_user: dict = Depends(verify_customer),
+):
+    shop = await service.get_shop_for_customer(current_user["sub"])
+    payments = await service.get_customer_payments(shop["id"])
+    return success_response(
+        data={"payments": payments, "count": len(payments)},
+        message="Customer-initiated payments fetched successfully",
+    )
+
+
 @router.get("/all-transactions")
 async def get_all_transactions(
     page: int = Query(1, ge=1, description="Page number"),
     service: CustomerService = Depends(get_customer_service),
     current_user: dict = Depends(verify_customer),
 ):
-    """Return the customer's sales and collections, 15 records per page."""
+    """Return the customer's sales, collections and payments, 15 records per page."""
     shop = await service.get_shop_for_customer(current_user["sub"])
     result = await service.get_all_transactions(shop["id"], page=page, limit=15)
     return success_response(
         data=result,
-        message="Transactions and collections fetched successfully",
+        message="Sales, collections and payments fetched successfully",
     )
 
 

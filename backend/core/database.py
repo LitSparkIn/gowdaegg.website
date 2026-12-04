@@ -67,6 +67,12 @@ class Database:
                 ("sale_time", -1),
             ])
             
+            await self.db.sales.update_many(
+                {"source": "ICICI_UPI", "upi_payment_id": {"$type": "string"},
+                 "transaction_type": "Collection"},
+                {"$set": {"transaction_type": "Payment"}},
+            )
+
             logger.info("Database indexes created successfully")
         except Exception as e:
             logger.warning(f"Error creating indexes (may already exist): {e}")

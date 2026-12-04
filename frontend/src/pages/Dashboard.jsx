@@ -744,7 +744,7 @@ const Dashboard = () => {
         <Card className="border-border/50 bg-white">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-primary-950">
-              Sales vs Collections
+              Sales, Collections and Payments
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -763,8 +763,9 @@ const Dashboard = () => {
                       label={({ name, value }) => `${name}: ${value}`}
                       labelLine={false}
                     >
-                      <Cell fill="#3b82f6" />
-                      <Cell fill="#8b5cf6" />
+                      {transactionPieData.map(({ name }) => (
+                        <Cell key={name} fill={{ Sale: "#3b82f6", Collection: "#8b5cf6", Payment: "#0d9488" }[name]} />
+                      ))}
                     </Pie>
                     <Tooltip formatter={(value, name, props) => [value, props.payload.name]} />
                   </PieChart>
@@ -783,6 +784,10 @@ const Dashboard = () => {
               <div className="flex items-center gap-2 text-sm">
                 <div className="w-3 h-3 rounded-full bg-purple-500" />
                 <span>Collections</span>
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <div className="w-3 h-3 rounded-full bg-teal-600" />
+                <span>Payments</span>
               </div>
             </div>
           </CardContent>

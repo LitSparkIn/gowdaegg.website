@@ -284,8 +284,13 @@ class CustomerService:
             [("sale_date", -1), ("sale_time", -1)]
         ).limit(limit).to_list(limit)
 
+    async def get_customer_payments(self, shop_id: str, limit: int = 20) -> list[dict]:
+        return await self.db.sales.find(
+            {"shop_id": shop_id, "transaction_type": "Payment"}, {"_id": 0}
+        ).sort([("sale_date", -1), ("sale_time", -1)]).limit(limit).to_list(limit)
+
     async def get_all_transactions(self, shop_id: str, page: int = 1, limit: int = 15) -> dict:
-        """Return a page of sales and collections together, newest first."""
+        """Return a page of customer account activity, newest first."""
         query = {"shop_id": shop_id}
         total_records = await self.db.sales.count_documents(query)
         skip = (page - 1) * limit
