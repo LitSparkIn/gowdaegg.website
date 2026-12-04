@@ -113,7 +113,11 @@ async def get_customer_payments(
     shop = await service.get_shop_for_customer(current_user["sub"])
     payments = await service.get_customer_payments(shop["id"])
     return success_response(
-        data={"payments": payments, "count": len(payments)},
+        data={
+            "payments": payments,
+            "count": len(payments),
+            "balance": shop.get("previous_dues", 0),
+        },
         message="Customer-initiated payments fetched successfully",
     )
 
