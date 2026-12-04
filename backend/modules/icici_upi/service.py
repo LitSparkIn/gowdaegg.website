@@ -9,7 +9,9 @@ from pymongo import ReturnDocument
 
 from core.config import settings
 from core.timezone import get_ist_now
+from modules.customer.notifications import CustomerNotificationService
 from modules.icici_upi.client import ICICIUPIClient, ICICIUPIRequestError
+from modules.settings.notification_service import NotificationService
 
 
 logger = logging.getLogger(__name__)
@@ -328,15 +330,9 @@ class ICICIUPIPaymentService:
         previous_dues = float(shop.get("previous_dues", 0))
         current_dues = previous_dues - amount
         now = get_ist_now()
-        salesman = await self.db.salesmen.find_one(
-            {"route_id": shop.get("route_id"), "is_active": {"$ne": False}},
-            {"_id": 0, "id": 1},
-        )
-        salesman_id = salesman["id"] if salesman else "customer_app"
-
         sale = {
             "id": collection_id,
-            "salesman_id": salesman_id,
+            "salesman_id": None,
             "shop_id": shop["id"],
             "shop_name": shop.get("name", "Unknown"),
             "crates": 0,
@@ -405,4 +401,47 @@ class ICICIUPIPaymentService:
                 }
             },
         )
+
+        # Only the worker that applied the balance adjustment sends receipts.
+        if before is not None:
+            sale["pending_amount"] = exact_current_dues
+            asyncio.create_task(self._send_payment_push(sale))
+            if shop.get("phone"):
+                asyncio.create_task(self._send_payment_whatsapp(
+                    shop["phone"], sale, exact_previous_dues, exact_current_dues
+                ))
+
+    async def _send_payment_push(self, sale: dict) -> None:
+        try:
+            await CustomerNotificationService.send_transaction_push(self.db, sale)
+        except Exception:
+            logger.exception("Could not send push receipt for UPI payment %s", sale["upi_payment_id"])
+
+    async def _send_payment_whatsapp(
+        self, phone: str, sale: dict, previous_dues: float, current_dues: float
+    ) -> None:
+        try:
+            config = await self.db.settings.find_one({"id": "global_settings"}, {"_id": 0})
+            if not config or not config.get("whatsapp_enabled") or not config.get("whatsapp_api_token"):
+                return
+
+            await NotificationService.send_whatsapp(
+                phone=phone,
+                crates=0,
+                price=0.0,
+                order_amount=0.0,
+                previous_dues=previous_dues,
+                total_amount=previous_dues,
+                collected_amount=sale["collected_amount"],
+                pending_amount=current_dues,
+                payment_type=sale["payment_type"],
+                tray_balance=sale["current_tray_balance"],
+                sale_datetime=sale["created_at"],
+                template_id=config.get("whatsapp_template_id", "gowda_egg_wa_template"),
+                api_token=config["whatsapp_api_token"],
+                phone_number_id=config.get("whatsapp_phone_number_id", "1462320893620831"),
+                image_url=config.get("whatsapp_header_image_url", "https://litspark.solutions/litspark-logo.png"),
+            )
+        except Exception:
+            logger.exception("Could not send WhatsApp receipt for UPI payment %s", sale["upi_payment_id"])
 

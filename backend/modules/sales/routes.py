@@ -225,7 +225,11 @@ async def get_all_transactions_report(
                 ]
             },
             "salesman_id": 1,
-            "salesman_name": {"$ifNull": ["$salesman.name", "Unknown"]},
+            "salesman_name": {"$cond": [
+                {"$ifNull": ["$salesman_id", False]},
+                {"$ifNull": ["$salesman.name", "Unknown"]},
+                None,
+            ]},
             "shop_id": 1,
             "shop_name": {"$ifNull": ["$shop.name", "$shop_name"]},
             "shop_phone": {"$ifNull": ["$shop.phone", ""]},

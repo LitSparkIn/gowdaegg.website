@@ -543,7 +543,7 @@ const TransactionReportPage = () => {
                   <td>${formatTimeIST(sale.sale_time)}</td>
                   <td>${sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")}</td>
                   <td>${sale.payment_type}</td>
-                  <td>${sale.salesman_name}</td>
+                  <td>${sale.salesman_name || ""}</td>
                   <td>${sale.shop_name}</td>
                   <td>${sale.route_name || "N/A"}</td>
                   <td class="text-right">${sale.crates}</td>

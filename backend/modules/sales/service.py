@@ -488,10 +488,11 @@ class SaleService:
         # Enrich with details
         enriched_sales = []
         for sale in sales:
-            salesman = await self.db.salesmen.find_one({"id": sale["salesman_id"]}, {"_id": 0})
+            salesman_id = sale.get("salesman_id")
+            salesman = await self.db.salesmen.find_one({"id": salesman_id}, {"_id": 0}) if salesman_id else None
             shop = await self.db.shops.find_one({"id": sale["shop_id"]}, {"_id": 0})
             
-            salesman_name = salesman.get("name", "Unknown") if salesman else "Unknown"
+            salesman_name = (salesman or {}).get("name", "Unknown") if salesman_id else None
             shop_name = shop.get("name", "Unknown") if shop else "Unknown"
             shop_phone = shop.get("phone", "") if shop else ""
             credit_threshold = shop.get("credit_threshold", 0.0) if shop else 0.0

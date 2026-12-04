@@ -29,7 +29,7 @@ class SaleUpdateRequest(BaseModel):
 class SaleResponse(BaseModel):
     """Schema for sale response"""
     id: str
-    salesman_id: str
+    salesman_id: Optional[str]
     salesman_name: Optional[str] = None
     shop_id: str
     shop_name: Optional[str] = None
@@ -55,8 +55,8 @@ class SaleResponse(BaseModel):
 class SaleWithDetailsResponse(BaseModel):
     """Schema for sale with shop and salesman details"""
     id: str
-    salesman_id: str
-    salesman_name: str
+    salesman_id: Optional[str]
+    salesman_name: Optional[str]
     shop_id: str
     shop_name: str
     shop_phone: str

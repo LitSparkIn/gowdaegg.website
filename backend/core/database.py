@@ -69,8 +69,9 @@ class Database:
             
             await self.db.sales.update_many(
                 {"source": "ICICI_UPI", "upi_payment_id": {"$type": "string"},
-                 "transaction_type": "Collection"},
-                {"$set": {"transaction_type": "Payment"}},
+                 "$or": [{"transaction_type": "Collection"},
+                         {"transaction_type": "Payment", "salesman_id": {"$ne": None}}]},
+                {"$set": {"transaction_type": "Payment", "salesman_id": None}},
             )
 
             logger.info("Database indexes created successfully")
