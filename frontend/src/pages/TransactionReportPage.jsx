@@ -47,7 +47,13 @@ const API = `${BACKEND_URL}/api`;
 
 import { useUserRole } from "@/hooks/useUserRole";
 
-const TransactionReportPage = () => {
+const getSalesmanLabel = (sale) =>
+  sale.transaction_type === "Payment" || sale.salesman_id === null
+    ? "Customer"
+    : sale.salesman_name || "";
+
+const TransactionReportPage = ({ paymentsOnly = false }) => {
+  const reportTitle = paymentsOnly ? "Payment Report" : "Transaction Report";
   const { isReadOnly, isSuperadmin } = useUserRole();
   const [sales, setSales] = useState([]);
   const [sendingWhatsApp, setSendingWhatsApp] = useState({});
@@ -117,11 +123,11 @@ const TransactionReportPage = () => {
   });
   const [fullEditSubmitting, setFullEditSubmitting] = useState(false);
   
-  // Filters - default to today only
-  const [fromDate, setFromDate] = useState(new Date());
-  const [toDate, setToDate] = useState(new Date());
+  const [fromDate, setFromDate] = useState(() => paymentsOnly ? undefined : new Date());
+  const [toDate, setToDate] = useState(() => paymentsOnly ? undefined : new Date());
   const [selectedSalesman, setSelectedSalesman] = useState("");
   const [selectedType, setSelectedType] = useState("");
+  const reportType = paymentsOnly ? "Payment" : selectedType;
   const [selectedPayment, setSelectedPayment] = useState("");
   const [selectedRoute, setSelectedRoute] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
@@ -164,8 +170,8 @@ const TransactionReportPage = () => {
       if (selectedSalesman) {
         params.append("salesman_id", selectedSalesman);
       }
-      if (selectedType) {
-        params.append("transaction_type", selectedType);
+      if (reportType) {
+        params.append("transaction_type", reportType);
       }
       if (selectedPayment) {
         params.append("payment_type", selectedPayment);
@@ -215,7 +221,7 @@ const TransactionReportPage = () => {
   useEffect(() => {
     setCurrentPage(1);
     fetchSales(1);
-  }, [fromDate, toDate, selectedSalesman, selectedType, selectedPayment, selectedRoute, selectedImage, pageSize]);
+  }, [fromDate, toDate, selectedSalesman, reportType, selectedPayment, selectedRoute, selectedImage, pageSize]);
 
   // Pagination handlers
   const handlePageChange = (newPage) => {
@@ -231,7 +237,7 @@ const TransactionReportPage = () => {
     const query = searchQuery.toLowerCase().trim();
     return sales.filter(sale => {
       const shopName = (sale.shop_name || "").toLowerCase();
-      const salesmanName = (sale.salesman_name || "").toLowerCase();
+      const salesmanName = getSalesmanLabel(sale).toLowerCase();
       const routeName = (sale.route_name || "").toLowerCase();
       const shopPhone = (sale.shop_phone || "");
       return (
@@ -244,8 +250,8 @@ const TransactionReportPage = () => {
   }, [sales, searchQuery]);
 
   const clearFilters = () => {
-    setFromDate(new Date());
-    setToDate(new Date());
+    setFromDate(paymentsOnly ? undefined : new Date());
+    setToDate(paymentsOnly ? undefined : new Date());
     setSelectedSalesman("");
     setSelectedType("");
     setSelectedPayment("");
@@ -315,7 +321,7 @@ const TransactionReportPage = () => {
       "Time": formatTimeIST(sale.sale_time),
       "Type": sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection"),
       "Payment": sale.payment_type,
-      "Salesman": sale.salesman_name,
+      "Salesman": getSalesmanLabel(sale),
       "Shop Name": sale.shop_name,
       "Route": sale.route_name || "N/A",
       "Crates": sale.crates,
@@ -395,7 +401,7 @@ const TransactionReportPage = () => {
       const toStr = toDate ? format(toDate, "dd MMM yyyy") : "All";
       doc.setFontSize(16);
       doc.setTextColor(34, 84, 61); // Primary green color
-      doc.text("Gowda Egg Distributors - Transaction Report", 14, 15);
+      doc.text(`Gowda Egg Distributors - ${reportTitle}`, 14, 15);
       
       doc.setFontSize(10);
       doc.setTextColor(100, 100, 100);
@@ -413,7 +419,7 @@ const TransactionReportPage = () => {
         formatTimeIST(sale.sale_time),
         sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection"),
         sale.payment_type,
-        sale.salesman_name,
+        getSalesmanLabel(sale),
         sale.shop_name,
         sale.route_name || "N/A",
         sale.crates,
@@ -499,7 +505,7 @@ const TransactionReportPage = () => {
     const printContent = `
       <html>
         <head>
-          <title>Transaction Report</title>
+          <title>${reportTitle}</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; }
             h1 { color: #22543d; margin-bottom: 5px; }
@@ -515,7 +521,7 @@ const TransactionReportPage = () => {
           </style>
         </head>
         <body>
-          <h1>Gowda Egg Distributors - Transaction Report</h1>
+          <h1>Gowda Egg Distributors - ${reportTitle}</h1>
           <p class="subtitle">Date Range: ${fromStr} to ${toStr} | Generated: ${format(new Date(), "dd MMM yyyy, hh:mm a")}</p>
           <div class="summary">
             <strong>Summary:</strong> Total: ${totals.total_records} | Crates: ${totals.total_crates} | Order: ₹${totals.total_order_amount.toLocaleString()} | Collected: ₹${totals.total_collected.toLocaleString()} | Pending: ₹${totals.total_pending.toLocaleString()}
@@ -543,7 +549,7 @@ const TransactionReportPage = () => {
                   <td>${formatTimeIST(sale.sale_time)}</td>
                   <td>${sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")}</td>
                   <td>${sale.payment_type}</td>
-                  <td>${sale.salesman_name || ""}</td>
+                  <td>${getSalesmanLabel(sale)}</td>
                   <td>${sale.shop_name}</td>
                   <td>${sale.route_name || "N/A"}</td>
                   <td class="text-right">${sale.crates}</td>
@@ -806,7 +812,7 @@ const TransactionReportPage = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-primary-950">Transaction Report</h1>
+          <h1 className="text-2xl font-semibold text-primary-950">{reportTitle}</h1>
           <p className="text-muted-foreground">View all sales transactions</p>
         </div>
         <div className="flex items-center gap-2">
@@ -912,6 +918,8 @@ const TransactionReportPage = () => {
             </div>
 
             {/* Salesman Filter */}
+            {!paymentsOnly && (
+            <>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">Salesman</label>
               <Select value={selectedSalesman || "all"} onValueChange={(val) => setSelectedSalesman(val === "all" ? "" : val)}>
@@ -944,6 +952,8 @@ const TransactionReportPage = () => {
                 </SelectContent>
               </Select>
             </div>
+            </>
+            )}
 
             {/* Payment Filter */}
             <div className="space-y-1.5">
@@ -963,6 +973,7 @@ const TransactionReportPage = () => {
             </div>
 
             {/* Route Filter */}
+            {!paymentsOnly && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">Route</label>
               <Select value={selectedRoute || "all"} onValueChange={(val) => setSelectedRoute(val === "all" ? "" : val)}>
@@ -979,6 +990,8 @@ const TransactionReportPage = () => {
                 </SelectContent>
               </Select>
             </div>
+
+            )}
 
             {/* Image Filter */}
             <div className="space-y-1.5">
@@ -1206,7 +1219,9 @@ const TransactionReportPage = () => {
                   data-testid={`transaction-row-${index}`}
                   className={cn(
                     "rounded-lg border p-4",
-                    index % 2 === 0 ? "bg-gray-50/80 border-gray-200" : "bg-green-50/50 border-green-100"
+                    sale.transaction_type === "Payment"
+                      ? "bg-teal-50/70 border-teal-200"
+                      : index % 2 === 0 ? "bg-gray-50/80 border-gray-200" : "bg-green-50/50 border-green-100"
                   )}
                 >
                   {/* Row 1: Basic Info */}
@@ -1220,7 +1235,9 @@ const TransactionReportPage = () => {
                       <p className="text-xs text-muted-foreground mb-1">Type</p>
                       <span className={cn(
                         "px-2 py-1 rounded-full text-xs font-medium inline-block",
-                        (sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")) === "Sale" 
+                        sale.transaction_type === "Payment"
+                          ? "bg-teal-100 text-teal-800"
+                          : (sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")) === "Sale"
                           ? "bg-blue-100 text-blue-700" 
                           : "bg-purple-100 text-purple-700"
                       )}>
@@ -1241,7 +1258,7 @@ const TransactionReportPage = () => {
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">Salesman</p>
-                      <p className="font-medium">{sale.salesman_name}</p>
+                      <p className="font-medium">{getSalesmanLabel(sale)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">Shop Name</p>

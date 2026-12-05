@@ -77,6 +77,7 @@ function App() {
             <Route path="initial-loading-report" element={<InitialLoadingReportPage />} />
             <Route path="route-previous-dues-report" element={<ComingSoon title="Route Previous Dues Report" />} />
             <Route path="transaction-report" element={<TransactionReportPage />} />
+            <Route path="payment-report" element={<TransactionReportPage key="payment-report" paymentsOnly />} />
             <Route path="route-report" element={<ComingSoon title="Route Report" />} />
             <Route path="purchase-report" element={<PurchaseReportPage />} />
             <Route path="daily-submitted-report" element={<DailySubmittedReportPage />} />

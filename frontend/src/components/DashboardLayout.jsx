@@ -52,6 +52,7 @@ const allMenuItems = [
   { type: "divider", label: "Reports" },
   { name: "Initial Loading Report", path: "/admin/initial-loading-report", icon: FileText },
   { name: "Transaction Report", path: "/admin/transaction-report", icon: CreditCard },
+  { name: "Payment Report", path: "/admin/payment-report", icon: Wallet },
   { name: "Purchase Report", path: "/admin/purchase-report", icon: PieChart },
   { name: "Daily Submitted Report", path: "/admin/daily-submitted-report", icon: Calendar },
   { name: "Profit Loss Report", path: "/admin/profit-loss-report", icon: BarChart3, superadminOnly: true },
