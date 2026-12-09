@@ -123,8 +123,8 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
   });
   const [fullEditSubmitting, setFullEditSubmitting] = useState(false);
   
-  const [fromDate, setFromDate] = useState(() => paymentsOnly ? undefined : new Date());
-  const [toDate, setToDate] = useState(() => paymentsOnly ? undefined : new Date());
+  const [fromDate, setFromDate] = useState(() => new Date());
+  const [toDate, setToDate] = useState(() => new Date());
   const [selectedSalesman, setSelectedSalesman] = useState("");
   const [selectedType, setSelectedType] = useState("");
   const reportType = paymentsOnly ? "Payment" : selectedType;
@@ -250,8 +250,8 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
   }, [sales, searchQuery]);
 
   const clearFilters = () => {
-    setFromDate(paymentsOnly ? undefined : new Date());
-    setToDate(paymentsOnly ? undefined : new Date());
+    setFromDate(new Date());
+    setToDate(new Date());
     setSelectedSalesman("");
     setSelectedType("");
     setSelectedPayment("");
