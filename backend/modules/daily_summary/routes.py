@@ -3,6 +3,7 @@ from typing import Optional
 from datetime import datetime, timezone, timedelta
 from calendar import monthrange
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo.errors import DuplicateKeyError
 import uuid
 
 from core.database import get_database
@@ -683,7 +684,10 @@ async def submit_daily_summary(
         "created_at": get_ist_now().isoformat()
     }
     
-    await db.daily_summaries.insert_one(summary_record)
+    try:
+        await db.daily_summaries.insert_one({**summary_record, "_id": target_date})
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=400, detail=f"Daily summary for {target_date} has already been submitted") from exc
 
     # Credit daily salary to present salesmen
     try:

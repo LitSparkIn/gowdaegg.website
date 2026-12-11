@@ -14,6 +14,7 @@ class SettingsUpdateRequest(BaseModel):
     msg91_template_id: Optional[str] = None
     customer_login_otp_flow_id: Optional[str] = None
     firebase_enabled: Optional[bool] = None
+    daily_summary_auto_submit_enabled: Optional[bool] = None
     firebase_service_account_json: Optional[str] = None
     todays_egg_rate: Optional[float] = None
     allow_multiple_reports: Optional[bool] = None
@@ -33,6 +34,7 @@ class SettingsResponse(BaseModel):
     msg91_template_id: Optional[str]
     customer_login_otp_flow_id: Optional[str] = None
     firebase_enabled: bool = False
+    daily_summary_auto_submit_enabled: bool = False
     firebase_service_account_json_set: bool = False
     todays_egg_rate: Optional[float] = 0.0
     allow_multiple_reports: bool = False

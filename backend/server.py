@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from fastapi import FastAPI, APIRouter
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
@@ -38,12 +39,14 @@ async def lifespan(app: FastAPI):
         {"$set": {"whatsapp_phone_number_id": "1462320893620831"}},
     )
     
-    yield
-    
-    # Shutdown
-    logger.info("Shutting down application...")
-    await database.disconnect()
-    logger.info("Database disconnected")
+    from modules.daily_summary.auto_submit import run_auto_submit
+    auto_submit = asyncio.create_task(run_auto_submit(database.get_db()))
+    try:
+        yield
+    finally:
+        auto_submit.cancel()
+        await asyncio.gather(auto_submit, return_exceptions=True)
+        await database.disconnect()
 
 # Create the main app
 app = FastAPI(

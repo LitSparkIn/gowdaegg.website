@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import PendingPaymentReconciliation from "@/components/PendingPaymentReconciliation";
 import { format, subDays } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -815,7 +816,10 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
           <h1 className="text-2xl font-semibold text-primary-950">{reportTitle}</h1>
           <p className="text-muted-foreground">View all sales transactions</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {paymentsOnly && isSuperadmin && (
+            <PendingPaymentReconciliation onPaymentConfirmed={() => fetchSales()} />
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -973,7 +977,6 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
             </div>
 
             {/* Route Filter */}
-            {!paymentsOnly && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">Route</label>
               <Select value={selectedRoute || "all"} onValueChange={(val) => setSelectedRoute(val === "all" ? "" : val)}>
@@ -990,8 +993,6 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                 </SelectContent>
               </Select>
             </div>
-
-            )}
 
             {/* Image Filter */}
             <div className="space-y-1.5">

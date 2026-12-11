@@ -422,7 +422,11 @@ class SaleService:
         
         # If route_id is provided, first get all salesman IDs for that route
         filtered_salesman_ids = None
-        if route_id:
+        route_shop_ids = None
+        if route_id and transaction_type == "Payment":
+            shops = self.db.shops.find({"route_id": route_id}, {"_id": 0, "id": 1})
+            route_shop_ids = [shop["id"] async for shop in shops]
+        elif route_id:
             salesmen_cursor = self.db.salesmen.find({"route_id": route_id}, {"id": 1, "_id": 0})
             salesmen_list = await salesmen_cursor.to_list(1000)
             filtered_salesman_ids = [s["id"] for s in salesmen_list]
@@ -449,7 +453,8 @@ class SaleService:
             shop_id=shop_id,
             transaction_type=transaction_type,
             payment_type=payment_type,
-            has_image=has_image
+            has_image=has_image,
+            route_shop_ids=route_shop_ids,
         )
         
         # Get paginated sales
@@ -462,7 +467,8 @@ class SaleService:
             shop_id=shop_id,
             transaction_type=transaction_type,
             payment_type=payment_type,
-            has_image=has_image
+            has_image=has_image,
+            route_shop_ids=route_shop_ids,
         )
         
         # Filter by route_id if provided (via salesman's route)
@@ -479,7 +485,8 @@ class SaleService:
             shop_id=shop_id,
             transaction_type=transaction_type,
             payment_type=payment_type,
-            has_image=has_image
+            has_image=has_image,
+            route_shop_ids=route_shop_ids,
         )
         
         # Calculate total pages

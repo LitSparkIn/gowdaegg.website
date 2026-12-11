@@ -19,7 +19,8 @@ class SaleRepository:
         shop_id: Optional[str] = None,
         transaction_type: Optional[str] = None,
         payment_type: Optional[str] = None,
-        has_image: Optional[str] = None
+        has_image: Optional[str] = None,
+        route_shop_ids: Optional[list[str]] = None,
     ) -> dict:
         """Build MongoDB query from filters"""
         query = {}
@@ -38,6 +39,8 @@ class SaleRepository:
             query["salesman_id"] = salesman_id
         if shop_id:
             query["shop_id"] = shop_id
+        if route_shop_ids is not None:
+            and_conditions.append({"shop_id": {"$in": route_shop_ids}})
         if payment_type:
             query["payment_type"] = payment_type
         
@@ -113,10 +116,11 @@ class SaleRepository:
         shop_id: Optional[str] = None,
         transaction_type: Optional[str] = None,
         payment_type: Optional[str] = None,
-        has_image: Optional[str] = None
+        has_image: Optional[str] = None,
+        route_shop_ids: Optional[list[str]] = None,
     ) -> list[dict]:
         """Get all sales with optional filters"""
-        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image)
+        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image, route_shop_ids)
         cursor = self.collection.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit)
         return await cursor.to_list(length=limit)
     
@@ -128,10 +132,11 @@ class SaleRepository:
         shop_id: Optional[str] = None,
         transaction_type: Optional[str] = None,
         payment_type: Optional[str] = None,
-        has_image: Optional[str] = None
+        has_image: Optional[str] = None,
+        route_shop_ids: Optional[list[str]] = None,
     ) -> int:
         """Get count of sales"""
-        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image)
+        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image, route_shop_ids)
         return await self.collection.count_documents(query)
     
     async def get_totals(
@@ -142,10 +147,11 @@ class SaleRepository:
         shop_id: Optional[str] = None,
         transaction_type: Optional[str] = None,
         payment_type: Optional[str] = None,
-        has_image: Optional[str] = None
+        has_image: Optional[str] = None,
+        route_shop_ids: Optional[list[str]] = None,
     ) -> dict:
         """Get total amounts for sales"""
-        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image)
+        query = self._build_query(from_date, to_date, salesman_id, shop_id, transaction_type, payment_type, has_image, route_shop_ids)
         
         pipeline = [
             {"$match": query},

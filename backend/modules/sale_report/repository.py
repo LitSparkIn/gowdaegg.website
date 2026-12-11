@@ -1,5 +1,7 @@
 from typing import Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo.errors import DuplicateKeyError
+from core.exceptions import BadRequestException
 from modules.sale_report.models import SaleReportModel
 
 class SaleReportRepository:
@@ -14,8 +16,15 @@ class SaleReportRepository:
     async def create(self, report: SaleReportModel) -> SaleReportModel:
         """Create a new sale report"""
         report_dict = report.model_dump()
-        await self.collection.insert_one(report_dict)
+        await self.insert(report_dict)
         return report
+
+    async def insert(self, report: dict) -> None:
+        key = f'{report["report_date"]}:{report["salesman_id"]}'
+        try:
+            await self.collection.insert_one({**report, "_id": key})
+        except DuplicateKeyError as exc:
+            raise BadRequestException("Report already submitted for this date") from exc
     
     async def get_by_id(self, report_id: str) -> Optional[dict]:
         """Get a sale report by ID"""

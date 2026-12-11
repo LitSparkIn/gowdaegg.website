@@ -1,9 +1,12 @@
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from core.database import get_database
+from core.timezone import get_ist_now
+from modules.sales.routes import verify_superadmin
 from modules.icici_upi.client import (
     ICICICallbackDecryptionError,
     ICICIUPIConfigurationError,
@@ -18,6 +21,57 @@ from modules.icici_upi.service import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments/icici", tags=["ICICI UPI"])
+
+
+def _recent_pending_query():
+    return {
+        "status": "PENDING",
+        "created_at": {"$gte": (get_ist_now() - timedelta(hours=48)).isoformat()},
+    }
+
+
+@router.get("/pending")
+async def list_pending_payments(
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _admin: dict = Depends(verify_superadmin),
+):
+    attempts = await db.upi_payments.aggregate([
+        {"$match": _recent_pending_query()},
+        {"$sort": {"created_at": -1}},
+        {"$lookup": {"from": "shops", "localField": "shop_id", "foreignField": "id", "as": "shop"}},
+        {"$project": {
+            "_id": 0,
+            "id": 1,
+            "shop_name": {"$arrayElemAt": ["$shop.name", 0]},
+            "shop_id": 1,
+            "amount": 1,
+            "merchant_transaction_id": 1,
+            "created_at": 1,
+            "expires_at": 1,
+            "last_status_checked_at": 1,
+        }},
+    ]).to_list(length=None)
+    return {"attempts": attempts}
+
+
+@router.post("/pending/{payment_id}/recheck")
+async def recheck_pending_payment(
+    payment_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _admin: dict = Depends(verify_superadmin),
+):
+    payment = await db.upi_payments.find_one(
+        {"id": payment_id, **_recent_pending_query()}, {"_id": 0}
+    )
+    if not payment:
+        raise HTTPException(status_code=404, detail="Recent pending payment not found")
+    try:
+        result = await ICICIUPIPaymentService(db).get_customer_payment(
+            payment_id, payment["shop_id"]
+        )
+    except ICICIUPIConfigurationError:
+        raise HTTPException(status_code=503, detail="UPI payment service is not configured")
+    return {"status": result["status"]}
 
 
 @router.post("/callback")

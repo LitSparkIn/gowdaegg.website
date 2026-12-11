@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 
 from core.config import settings
 from core.timezone import get_ist_now
+from core.daily_close import payment_reporting_date
 from modules.customer.notifications import CustomerNotificationService
 from modules.icici_upi.client import ICICIUPIClient, ICICIUPIRequestError
 from modules.settings.notification_service import NotificationService
@@ -349,7 +350,8 @@ class ICICIUPIPaymentService:
             "current_dues": current_dues,
             "transaction_type": "Payment",
             "image_url": None,
-            "sale_date": now.strftime("%Y-%m-%d"),
+            "sale_date": await payment_reporting_date(self.db, now),
+            "upi_bank_completion_time": (payment.get("bank_payload") or {}).get("TxnCompletionDate"),
             "sale_time": now.strftime("%H:%M:%S"),
             "created_at": now.isoformat(),
             "report_submitted": False,

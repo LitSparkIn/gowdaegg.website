@@ -378,7 +378,8 @@ async def admin_submit_sale_report(
         "submitted_by_admin": True
     }
     
-    await db.sale_reports.insert_one(report)
+    from modules.sale_report.repository import SaleReportRepository
+    await SaleReportRepository(db).insert(report)
     
     # Remove _id for JSON serialization
     report.pop("_id", None)

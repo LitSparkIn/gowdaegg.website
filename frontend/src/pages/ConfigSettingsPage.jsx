@@ -39,6 +39,7 @@ const ConfigSettingsPage = () => {
     msg91_template_id: "",
     customer_login_otp_flow_id: "",
     firebase_enabled: false,
+    daily_summary_auto_submit_enabled: false,
     firebase_service_account_json: "",
     firebase_service_account_json_set: false,
     whatsapp_api_token_set: false,
@@ -92,6 +93,7 @@ const ConfigSettingsPage = () => {
         msg91_template_id: data.msg91_template_id || "",
         customer_login_otp_flow_id: data.customer_login_otp_flow_id || "",
         firebase_enabled: data.firebase_enabled || false,
+        daily_summary_auto_submit_enabled: data.daily_summary_auto_submit_enabled || false,
         firebase_service_account_json: "",
         firebase_service_account_json_set: data.firebase_service_account_json_set || false,
         whatsapp_api_token_set: data.whatsapp_api_token_set || false,
@@ -166,6 +168,7 @@ const ConfigSettingsPage = () => {
         updateData.customer_login_otp_flow_id = settings.customer_login_otp_flow_id;
       }
       updateData.firebase_enabled = settings.firebase_enabled;
+      updateData.daily_summary_auto_submit_enabled = settings.daily_summary_auto_submit_enabled;
       if (settings.firebase_service_account_json) {
         updateData.firebase_service_account_json = settings.firebase_service_account_json;
       }
@@ -671,7 +674,7 @@ const ConfigSettingsPage = () => {
                   </div>
                 </div>
 
-                {/* Clear Today's Data */}
+                {/* Data-clearing controls hidden to prevent accidental deletion.
                 <div className="p-4 rounded-lg border bg-orange-50/50 border-orange-200">
                   <div className="flex flex-col items-center text-center gap-3">
                     <div className="p-3 rounded-full bg-orange-100">
@@ -696,7 +699,6 @@ const ConfigSettingsPage = () => {
                   </div>
                 </div>
 
-                {/* Clear All Data */}
                 <div className="p-4 rounded-lg border bg-red-50/50 border-red-200">
                   <div className="flex flex-col items-center text-center gap-3">
                     <div className="p-3 rounded-full bg-red-100">
@@ -720,7 +722,26 @@ const ConfigSettingsPage = () => {
                     </Button>
                   </div>
                 </div>
+                */}
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex items-center justify-between gap-4 pt-6">
+              <div>
+                <Label htmlFor="daily-summary-auto-submit">Auto-submit Daily Summary</Label>
+                <p className="text-sm text-muted-foreground">
+                  Close the day at 11:50 PM IST and pause new customer UPI QRs until midnight.
+                </p>
+              </div>
+              <Switch
+                id="daily-summary-auto-submit"
+                checked={settings.daily_summary_auto_submit_enabled}
+                onCheckedChange={(checked) => setSettings(prev => ({
+                  ...prev, daily_summary_auto_submit_enabled: checked
+                }))}
+              />
             </CardContent>
           </Card>
 

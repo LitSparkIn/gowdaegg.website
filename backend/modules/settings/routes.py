@@ -64,6 +64,7 @@ async def get_settings(
         msg91_template_id=settings.get("msg91_template_id"),
         customer_login_otp_flow_id=settings.get("customer_login_otp_flow_id"),
         firebase_enabled=settings.get("firebase_enabled", False),
+        daily_summary_auto_submit_enabled=settings.get("daily_summary_auto_submit_enabled", False),
         firebase_service_account_json_set=bool(settings.get("firebase_service_account_json")),
         todays_egg_rate=settings.get("todays_egg_rate", 0.0),
         allow_multiple_reports=settings.get("allow_multiple_reports", False),
@@ -133,6 +134,8 @@ async def update_settings(
         update_data["customer_login_otp_flow_id"] = request.customer_login_otp_flow_id
     if request.firebase_enabled is not None:
         update_data["firebase_enabled"] = request.firebase_enabled
+    if request.daily_summary_auto_submit_enabled is not None:
+        update_data["daily_summary_auto_submit_enabled"] = request.daily_summary_auto_submit_enabled
     if request.firebase_service_account_json is not None:
         try:
             service_account = json.loads(request.firebase_service_account_json)
@@ -170,6 +173,7 @@ async def update_settings(
         msg91_template_id=updated_settings.get("msg91_template_id"),
         customer_login_otp_flow_id=updated_settings.get("customer_login_otp_flow_id"),
         firebase_enabled=updated_settings.get("firebase_enabled", False),
+        daily_summary_auto_submit_enabled=updated_settings.get("daily_summary_auto_submit_enabled", False),
         firebase_service_account_json_set=bool(updated_settings.get("firebase_service_account_json")),
         todays_egg_rate=updated_settings.get("todays_egg_rate", 0.0),
         allow_multiple_reports=updated_settings.get("allow_multiple_reports", False),

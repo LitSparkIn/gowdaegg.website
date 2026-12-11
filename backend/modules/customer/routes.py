@@ -150,8 +150,20 @@ async def generate_upi_qr(
             detail="UPI payments are not enabled",
         )
 
+    from datetime import timedelta
+    from core.daily_close import CUTOFF, auto_close_enabled
+    from core.timezone import get_ist_now
+
     # Confirm the token still belongs to an active shop before calling the bank.
     shop = await service.get_shop_for_customer(current_user["sub"])
+    now = get_ist_now()
+    if now.time() >= CUTOFF and await auto_close_enabled(service.db):
+        resumes_at = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        raise HTTPException(status_code=503, detail={
+            "code": "UPI_DAILY_RECONCILIATION",
+            "message": "Payments resume at 12:00 AM IST while we close today's accounts.",
+            "resumes_at": resumes_at.isoformat(),
+        }, headers={"Retry-After": str(max(1, int((resumes_at - now).total_seconds())))})
 
     try:
         payment_service = ICICIUPIPaymentService(service.db)
