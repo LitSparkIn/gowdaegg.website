@@ -56,7 +56,6 @@ jobs:
     - run: CI=false && npm run build:${{env.BUILD_FLAG}}
       working-directory: frontend
     - run: mkdir -p client-packaged && tar -czvf client-packaged/package.tar.gz -C frontend/build .
-    - run: sudo apt update && sudo apt install rsync
     - run: rsync -a  -e "ssh -o StrictHostKeyChecking=no" --delete client-packaged/ ${{env.SSH_USER}}@${{env.SSH_HOST}}:/home/gowdaegg/tmp/client-temp/
     - run: ssh -o StrictHostKeyChecking=no ${{env.SSH_USER}}@${{env.SSH_HOST}} "rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/static && rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/asset-manifest.json && rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/index.html"
     - run: ssh -o StrictHostKeyChecking=no ${{env.SSH_USER}}@${{env.SSH_HOST}} "tar -xf /home/gowdaegg/tmp/client-temp/package.tar.gz -C /home/gowdaegg/htdocs/gowdaegg.shop"
