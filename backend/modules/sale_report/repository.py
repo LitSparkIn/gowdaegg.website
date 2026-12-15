@@ -13,18 +13,20 @@ class SaleReportRepository:
         self.db = db
         self.collection = db[self.COLLECTION_NAME]
     
-    async def create(self, report: SaleReportModel) -> SaleReportModel:
+    async def create(self, report: SaleReportModel, batch_key: str | None = None) -> SaleReportModel:
         """Create a new sale report"""
         report_dict = report.model_dump()
-        await self.insert(report_dict)
+        await self.insert(report_dict, batch_key=batch_key)
         return report
 
-    async def insert(self, report: dict) -> None:
+    async def insert(self, report: dict, batch_key: str | None = None) -> None:
         key = f'{report["report_date"]}:{report["salesman_id"]}'
+        if batch_key:
+            key = f"{key}:{batch_key}"
         try:
             await self.collection.insert_one({**report, "_id": key})
         except DuplicateKeyError as exc:
-            raise BadRequestException("Report already submitted for this date") from exc
+            raise BadRequestException("This report has already been submitted") from exc
     
     async def get_by_id(self, report_id: str) -> Optional[dict]:
         """Get a sale report by ID"""

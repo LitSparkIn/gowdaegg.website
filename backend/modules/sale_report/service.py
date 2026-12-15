@@ -26,6 +26,8 @@ class SaleReportService:
     async def submit_sale_report(self, salesman_id: str, request: SaleReportSubmitRequest, image_url: str = None) -> SaleReportResponse:
         """Submit a sale report for today"""
         today_date = self._get_today_date()
+        if await self.db.daily_summaries.find_one({"date": today_date}, {"_id": 1}):
+            raise BadRequestException("The Daily Summary has already been closed")
         
         # Check if multiple reports are allowed
         settings = await self.db.settings.find_one({"id": "global_settings"}, {"_id": 0, "allow_multiple_reports": 1})
@@ -75,19 +77,30 @@ class SaleReportService:
             submitted_at=now.isoformat()
         )
         
-        await self.repository.create(report)
+        load_query = {
+            "salesman_id": salesman_id, "load_date": today_date,
+            "report_submitted": {"$ne": True},
+        }
+        sales_query = {
+            "salesman_id": salesman_id, "sale_date": today_date,
+            "report_submitted": {"$ne": True},
+        }
+        batch_key = None
+        if allow_multiple_reports:
+            load_ids = [row["_id"] async for row in self.db.initial_loads.find(load_query, {"_id": 1}).sort("_id", 1)]
+            sale_ids = [row["_id"] async for row in self.db.sales.find(sales_query, {"_id": 1}).sort("_id", 1)]
+            if not load_ids and not sale_ids:
+                raise BadRequestException("No new loading or sales activity to submit")
+            batch_key = f"load:{load_ids[0]}" if load_ids else f"sale:{sale_ids[0]}"
+            load_query["_id"] = {"$in": load_ids}
+            sales_query["_id"] = {"$in": sale_ids}
+
+        await self.repository.create(report, batch_key=batch_key)
         
         # Mark all non-submitted initial_loads and sales for this salesman today as submitted
         # This is the key part for "allow_multiple_reports" to work correctly
         await self.db.initial_loads.update_many(
-            {
-                "salesman_id": salesman_id,
-                "load_date": today_date,
-                "$or": [
-                    {"report_submitted": False},
-                    {"report_submitted": {"$exists": False}}
-                ]
-            },
+            load_query,
             {
                 "$set": {
                     "report_submitted": True,
@@ -97,14 +110,7 @@ class SaleReportService:
         )
         
         await self.db.sales.update_many(
-            {
-                "salesman_id": salesman_id,
-                "sale_date": today_date,
-                "$or": [
-                    {"report_submitted": False},
-                    {"report_submitted": {"$exists": False}}
-                ]
-            },
+            sales_query,
             {
                 "$set": {
                     "report_submitted": True,

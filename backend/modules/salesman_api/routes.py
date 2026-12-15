@@ -119,14 +119,14 @@ async def get_home_data(
     
     remaining_crates = total_crates_loaded - total_crates_sold
     
-    # Check if there are any non-submitted records for today
-    # If allow_multiple_reports is true and there are no non-submitted records, 
-    # is_report_submitted is false (ready for new report)
     settings = await db.settings.find_one({"id": "global_settings"}, {"_id": 0, "todays_egg_rate": 1, "allow_multiple_reports": 1})
     allow_multiple_reports = settings.get("allow_multiple_reports", False) if settings else False
     todays_egg_rate = settings.get("todays_egg_rate", 0.0) if settings else 0.0
     
-    if allow_multiple_reports:
+    summary_closed = await db.daily_summaries.find_one({"date": today_date}, {"_id": 1})
+    if summary_closed:
+        is_report_submitted = True
+    elif allow_multiple_reports:
         # For multiple reports mode, always allow new submissions
         # The data shown is only non-submitted records, so it resets after each submission
         is_report_submitted = False
