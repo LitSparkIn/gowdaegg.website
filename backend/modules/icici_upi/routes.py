@@ -1,6 +1,7 @@
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -31,8 +32,35 @@ router = APIRouter(prefix="/payments/icici", tags=["ICICI UPI"])
 class RecordedRefund(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     refund_date: date
-    bank_reference: str = Field(pattern=r"^[A-Za-z0-9-]{6,64}$")
-    reason: str = Field(min_length=1, max_length=500)
+    bank_reference: str = ""
+    refund_mode: str = ""
+    reason: str = ""
+    request_id: UUID = Field(default_factory=uuid4)
+    confirm_warnings: bool = False
+
+
+@router.get("/record-refund/{sale_id}")
+async def refund_context(
+    sale_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _admin: dict = Depends(verify_superadmin),
+):
+    payment = await db.sales.find_one({"id": sale_id, "source": "ICICI_UPI"}, {"shop_id": 1})
+    if not payment:
+        raise HTTPException(404, "Original payment not found")
+    shop = await db.shops.find_one({"id": payment["shop_id"]}, {"previous_dues": 1})
+    if not shop:
+        raise HTTPException(404, "Customer shop could not be found")
+    latest = await db.sales.find_one(
+        {"shop_id": payment["shop_id"]},
+        {"order_amount": 1, "collected_amount": 1, "transaction_type": 1},
+        sort=[("created_at", -1), ("_id", -1)],
+    )
+    return {
+        "outstanding_balance": shop.get("previous_dues", 0),
+        "latest_transaction_amount": latest.get("order_amount") or latest.get("collected_amount", 0),
+        "latest_transaction_type": latest.get("transaction_type"),
+    }
 
 
 @router.post("/record-refund/{sale_id}")
@@ -52,16 +80,32 @@ async def record_refund(
     if not await db.shops.find_one({"id": original["shop_id"]}, {"_id": 1}):
         raise HTTPException(409, "Customer shop could not be found")
     reason = request.reason.strip()
-    if not reason or request.refund_date > now.date():
-        raise HTTPException(422, "Provide a reason and a refund date that is not in the future")
+    if request.refund_date > now.date():
+        raise HTTPException(422, "Refund date cannot be in the future")
     cents = int(request.amount * 100)
     limit = int(Decimal(str(original["collected_amount"])) * 100)
-    if cents > limit:
-        raise HTTPException(409, "Refund exceeds the original payment")
-    reference = request.bank_reference.upper()
+    bank_reference = request.bank_reference.strip()
+    reference = f"manual_{request.request_id.hex}"
+
+    saved = await db.recorded_payment_refunds.find_one({"_id": reference})
+    if not saved:
+        warnings = []
+        if cents > limit:
+            warnings.append("The refund is more than the original payment.")
+        if cents > limit - original.get("refunded_cents", 0):
+            warnings.append("The refund is more than the remaining refundable amount.")
+        if not bank_reference and await db.recorded_payment_refunds.find_one({
+            "payment_id": sale_id, "amount_cents": cents,
+            "refund_date": request.refund_date.isoformat(),
+        }, {"_id": 1}):
+            warnings.append("A refund for this amount and date is already recorded for this payment.")
+        if warnings and not request.confirm_warnings:
+            raise HTTPException(409, detail={"code": "REFUND_WARNINGS", "warnings": warnings})
     refund = {
         "payment_id": sale_id, "amount_cents": cents,
         "refund_date": request.refund_date.isoformat(), "reason": reason,
+        "refund_mode": request.refund_mode.strip(),
+        "bank_reference": bank_reference or None,
         "recorded_by": admin["sub"], "recorded_at": now.isoformat(),
         "sale_date": await payment_reporting_date(db, now),
     }
@@ -73,17 +117,16 @@ async def record_refund(
         pass
     saved = await db.recorded_payment_refunds.find_one({"_id": reference})
     if any(saved[key] != refund[key] for key in ("payment_id", "amount_cents", "refund_date", "reason")):
-        raise HTTPException(409, "This bank reference is already used for a different refund")
+        raise HTTPException(409, "This refund request is already linked to different details. Reopen the form to start a new refund.")
 
     reserved = await db.sales.update_one(
-        {"_id": original["_id"], "refund_references": {"$ne": reference},
-         "$expr": {"$lte": [{"$ifNull": ["$refunded_cents", 0]}, limit - cents]}},
+        {"_id": original["_id"], "refund_references": {"$ne": reference}},
         {"$inc": {"refunded_cents": cents}, "$addToSet": {"refund_references": reference}},
     )
     if not reserved.modified_count and not await db.sales.find_one(
         {"_id": original["_id"], "refund_references": reference}, {"_id": 1}
     ):
-        raise HTTPException(409, "Refund exceeds the remaining refundable amount")
+        raise HTTPException(409, "Original payment could not be updated")
 
     amount = cents / 100
     # Store the prior balance atomically with the adjustment so retries can
@@ -104,9 +147,11 @@ async def record_refund(
     refund_id = f"upi-refund-{reference}"
     entry = {
         "id": refund_id, "shop_id": original["shop_id"], "shop_name": original["shop_name"],
-        "salesman_id": None, "transaction_type": "Payment", "payment_type": "Online",
+        "salesman_id": None, "payment_type": "Online",
         "source": "ICICI_UPI_REFUND", "refund_of_payment_id": sale_id,
-        "bank_reference": reference, "refund_date": saved["refund_date"],
+        "bank_reference": saved.get("bank_reference", bank_reference or None),
+        "refund_mode": saved.get("refund_mode", ""), "refund_date": saved["refund_date"],
+        "refund_reason": saved.get("reason"),
         "crates": 0, "price": 0, "order_amount": 0, "return_tray": 0,
         "shop_previous_dues": previous, "total_amount": previous, "collected_amount": -amount,
         "current_dues": balance, "pending_amount": balance,
@@ -115,7 +160,11 @@ async def record_refund(
         "sale_date": saved["sale_date"], "sale_time": saved["recorded_at"][11:19],
         "created_at": saved["recorded_at"], "report_submitted": False,
     }
-    await db.sales.update_one({"_id": refund_id}, {"$setOnInsert": entry}, upsert=True)
+    await db.sales.update_one(
+        {"_id": refund_id},
+        {"$setOnInsert": entry, "$set": {"transaction_type": "Refund"}},
+        upsert=True,
+    )
     return {"refund_id": refund_id}
 
 

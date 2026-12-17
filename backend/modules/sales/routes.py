@@ -609,7 +609,7 @@ async def full_edit_sale(
         if not sale:
             raise HTTPException(status_code=404, detail="Sale not found")
         
-        if sale.get("transaction_type") == "Payment":
+        if sale.get("transaction_type") in {"Payment", "Refund"}:
             raise HTTPException(status_code=400, detail="Bank-confirmed payments cannot be edited")
 
         # Determine transaction type

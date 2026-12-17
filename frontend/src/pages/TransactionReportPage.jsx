@@ -56,6 +56,8 @@ const getSalesmanLabel = (sale) =>
 const TransactionReportPage = ({ paymentsOnly = false }) => {
   const reportTitle = paymentsOnly ? "Payment Report" : "Transaction Report";
   const [refundPayment, setRefundPayment] = useState(null);
+  const [refundContext, setRefundContext] = useState(null);
+  const [refundAmount, setRefundAmount] = useState("");
   const [recordingRefund, setRecordingRefund] = useState(false);
   const { isReadOnly, isSuperadmin } = useUserRole();
   const [sales, setSales] = useState([]);
@@ -130,7 +132,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
   const [toDate, setToDate] = useState(() => new Date());
   const [selectedSalesman, setSelectedSalesman] = useState("");
   const [selectedType, setSelectedType] = useState("");
-  const reportType = paymentsOnly ? "Payment" : selectedType;
+  const reportType = paymentsOnly ? "PaymentActivity" : selectedType;
   const [selectedPayment, setSelectedPayment] = useState("");
   const [selectedRoute, setSelectedRoute] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
@@ -263,18 +265,52 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
     setCurrentPage(1);
   };
 
+  const openRefund = async (sale) => {
+    const requestId = crypto.randomUUID();
+    setRefundAmount("");
+    setRefundPayment({ ...sale, refundRequestId: requestId });
+    setRefundContext(null);
+    try {
+      const { data } = await api.get(`/payments/icici/record-refund/${encodeURIComponent(sale.id)}`);
+      setRefundContext({ requestId, ...data });
+    } catch {
+      setRefundContext({ requestId, error: true });
+    }
+  };
+
+  const refundAmountValue = Number(refundAmount);
+  const projectedRefundBalance =
+    refundPayment && refundContext?.requestId === refundPayment.refundRequestId &&
+    !refundContext.error && Number.isFinite(refundAmountValue) && refundAmountValue > 0
+      ? (Math.round(refundContext.outstanding_balance * 100) + Math.round(refundAmountValue * 100)) / 100
+      : null;
+
   const recordRefund = async (event) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
+    values.bank_reference = values.bank_reference.trim();
+    values.reason = values.reason.trim();
+    values.request_id = refundPayment.refundRequestId;
     setRecordingRefund(true);
     try {
-      await api.post(`/payments/icici/record-refund/${encodeURIComponent(refundPayment.id)}`, values);
+      const endpoint = `/payments/icici/record-refund/${encodeURIComponent(refundPayment.id)}`;
+      try {
+        await api.post(endpoint, values);
+      } catch (error) {
+        const detail = error.response?.data?.detail;
+        if (detail?.code !== "REFUND_WARNINGS") throw error;
+        if (!window.confirm(`${detail.warnings.join("\n")}\n\nRecord this refund anyway?`)) return;
+        await api.post(endpoint, { ...values, confirm_warnings: true });
+      }
       toast.success("Refund recorded");
       setRefundPayment(null);
       fetchSales();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === "string" ? detail : "Could not record the refund");
+      const validation = Array.isArray(detail)
+        ? detail.map(({ loc, msg }) => `${loc.at(-1).replaceAll("_", " ")}: ${msg}`).join(". ")
+        : null;
+      toast.error(typeof detail === "string" ? detail : validation || "The refund could not be recorded. Try again from this form.");
     } finally {
       setRecordingRefund(false);
     }
@@ -972,6 +1008,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                   <SelectItem value="Sale">Sale</SelectItem>
                   <SelectItem value="Collection">Collection</SelectItem>
                   <SelectItem value="Payment">Payment</SelectItem>
+                  <SelectItem value="Refund">Refund</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1360,7 +1397,13 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
 
                   {/* Row 3: Action Buttons - Right Aligned */}
                   <div className="flex items-center justify-end gap-2">
-                    {sale.image_url ? (
+                    {sale.transaction_type === "Refund" ? (
+                      <div className="mr-auto flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                        {sale.refund_mode && <span>Refund mode: <strong>{sale.refund_mode}</strong></span>}
+                        {sale.bank_reference && <span className="break-all">Reference: <strong>{sale.bank_reference}</strong></span>}
+                        {sale.refund_reason && <span className="break-all">Reason: <strong>{sale.refund_reason}</strong></span>}
+                      </div>
+                    ) : sale.image_url ? (
                       <a 
                         href={`${BACKEND_URL}${sale.image_url}`} 
                         target="_blank" 
@@ -1376,7 +1419,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                         No Image
                       </span>
                     )}
-                    {!isReadOnly && sale.transaction_type !== "Payment" && (
+                    {!isReadOnly && !["Payment", "Refund"].includes(sale.transaction_type) && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1389,9 +1432,8 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                         {sale.image_url ? "Replace" : "Add"} Image
                       </Button>
                     )}
-                    {paymentsOnly && isSuperadmin && sale.source === "ICICI_UPI" &&
-                      sale.collected_amount * 100 > sale.refunded_cents && (
-                        <Button size="sm" variant="outline" onClick={() => setRefundPayment(sale)}>
+                    {paymentsOnly && isSuperadmin && sale.source === "ICICI_UPI" && sale.collected_amount > 0 && (
+                        <Button size="sm" variant="outline" onClick={() => openRefund(sale)}>
                           Record Refund
                         </Button>
                     )}
@@ -1409,7 +1451,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                       )}
                       WhatsApp
                     </Button>}
-                    {!isReadOnly && sale.transaction_type !== "Payment" && (
+                    {!isReadOnly && !["Payment", "Refund"].includes(sale.transaction_type) && (
                       <Button
                         size="sm"
                         onClick={() => handleEditClick(sale)}
@@ -1420,7 +1462,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                         Edit
                       </Button>
                     )}
-                    {isSuperadmin && sale.transaction_type !== "Payment" && (
+                    {isSuperadmin && !["Payment", "Refund"].includes(sale.transaction_type) && (
                       <>
                         {/* Recalculate button hidden per user request */}
                         <Button
@@ -1451,18 +1493,39 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
           {refundPayment && (
             <form onSubmit={recordRefund} className="space-y-3">
               <p>Record money already returned to {refundPayment.shop_name}.</p>
+              <dl className="grid grid-cols-2 gap-2 rounded-lg border p-3 text-sm">
+                <dt>Selected payment</dt>
+                <dd className="text-right font-medium">{formatCurrency(refundPayment.collected_amount)}</dd>
+                <dt>Current outstanding balance</dt>
+                <dd className="text-right font-medium">
+                  {refundContext?.requestId !== refundPayment.refundRequestId ? "Loading…" :
+                    refundContext.error ? "Unavailable" : formatCurrency(refundContext.outstanding_balance)}
+                </dd>
+                <dt>Latest transaction amount</dt>
+                <dd className="text-right font-medium">
+                  {refundContext?.requestId !== refundPayment.refundRequestId ? "Loading…" :
+                    refundContext.error ? "Unavailable" : formatCurrency(refundContext.latest_transaction_amount)}
+                </dd>
+                <dt className="border-t pt-2 font-medium text-emerald-700">Outstanding after refund</dt>
+                <dd className="border-t pt-2 text-right font-semibold text-emerald-700" aria-live="polite">
+                  {projectedRefundBalance === null ? "—" : formatCurrency(projectedRefundBalance)}
+                </dd>
+              </dl>
               <label className="block">Refund amount (₹)
                 <Input name="amount" type="number" min="0.01" step="0.01" required
-                  max={(refundPayment.collected_amount - refundPayment.refunded_cents / 100).toFixed(2)} />
+                  value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} />
               </label>
               <label className="block">Refund date
                 <Input name="refund_date" type="date" defaultValue={format(new Date(), "yyyy-MM-dd")} required />
               </label>
-              <label className="block">Bank reference
-                <Input name="bank_reference" minLength={6} maxLength={64} required />
+              <label className="block">Bank reference (optional)
+                <Input name="bank_reference" />
               </label>
-              <label className="block">Reason
-                <Input name="reason" maxLength={500} required />
+              <label className="block">Refund mode (optional)
+                <Input name="refund_mode" placeholder="Cash, UPI, bank transfer…" />
+              </label>
+              <label className="block">Reason (optional)
+                <Input name="reason" />
               </label>
               <DialogFooter>
                 <Button type="button" variant="outline" disabled={recordingRefund} onClick={() => setRefundPayment(null)}>Cancel</Button>

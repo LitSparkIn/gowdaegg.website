@@ -423,7 +423,7 @@ class SaleService:
         # If route_id is provided, first get all salesman IDs for that route
         filtered_salesman_ids = None
         route_shop_ids = None
-        if route_id and transaction_type == "Payment":
+        if route_id and transaction_type in {"Payment", "Refund", "PaymentActivity"}:
             shops = self.db.shops.find({"route_id": route_id}, {"_id": 0, "id": 1})
             route_shop_ids = [shop["id"] async for shop in shops]
         elif route_id:
@@ -493,6 +493,17 @@ class SaleService:
         total_pages = (total_count + limit - 1) // limit if total_count > 0 else 0
         
         # Enrich with details
+        legacy_refund_keys = [
+            sale["id"].removeprefix("upi-refund-")
+            for sale in sales
+            if sale.get("source") == "ICICI_UPI_REFUND" and "refund_reason" not in sale
+        ]
+        refund_reasons = {}
+        if legacy_refund_keys:
+            refunds = self.db.recorded_payment_refunds.find(
+                {"_id": {"$in": legacy_refund_keys}}, {"reason": 1}
+            )
+            refund_reasons = {refund["_id"]: refund.get("reason") async for refund in refunds}
         enriched_sales = []
         for sale in sales:
             salesman_id = sale.get("salesman_id")
@@ -531,7 +542,9 @@ class SaleService:
                 previous_tray_balance=sale.get("previous_tray_balance", 0),
                 current_tray_balance=sale.get("current_tray_balance", 0),
                 current_dues=sale.get("current_dues", sale["pending_amount"]),
-                transaction_type=sale.get("transaction_type", "Sale" if sale["crates"] > 0 else "Collection"),
+                transaction_type="Refund" if sale.get("source") == "ICICI_UPI_REFUND" else sale.get(
+                    "transaction_type", "Sale" if sale["crates"] > 0 else "Collection"
+                ),
                 image_url=sale.get("image_url"),
                 sale_date=sale["sale_date"],
                 sale_time=sale.get("sale_time", "00:00:00"),
@@ -539,6 +552,9 @@ class SaleService:
                 credit_threshold=credit_threshold,
                 source=sale.get("source"),
                 refunded_cents=sale.get("refunded_cents", 0),
+                refund_mode=sale.get("refund_mode"),
+                bank_reference=sale.get("bank_reference"),
+                refund_reason=sale.get("refund_reason", refund_reasons.get(sale["id"].removeprefix("upi-refund-"))),
             ))
         
         return {
@@ -566,7 +582,7 @@ class SaleService:
         if not shop:
             raise BadRequestException("Shop not found")
         
-        if sale.get("transaction_type") == "Payment":
+        if sale.get("transaction_type") in {"Payment", "Refund"}:
             raise BadRequestException("Bank-confirmed payments cannot be edited")
 
         # Calculate new values
@@ -684,7 +700,7 @@ class SaleService:
         sale = await self.db.sales.find_one({"id": sale_id}, {"_id": 0})
         if not sale:
             raise NotFoundException(f"Sale with id '{sale_id}' not found")
-        if sale.get("transaction_type") == "Payment":
+        if sale.get("transaction_type") in {"Payment", "Refund"}:
             raise BadRequestException("Bank-confirmed payments cannot be edited")
         
         shop_id = sale["shop_id"]
@@ -832,7 +848,7 @@ class SaleService:
         sale = await self.db.sales.find_one({"id": sale_id}, {"_id": 0})
         if not sale:
             raise NotFoundException(f"Sale with id '{sale_id}' not found")
-        if sale.get("transaction_type") == "Payment":
+        if sale.get("transaction_type") in {"Payment", "Refund"}:
             raise BadRequestException("Bank-confirmed payments cannot be edited")
         
         shop_id = sale["shop_id"]

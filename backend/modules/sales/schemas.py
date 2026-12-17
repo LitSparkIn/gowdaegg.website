@@ -81,3 +81,6 @@ class SaleWithDetailsResponse(BaseModel):
     credit_threshold: float = 0.0
     source: Optional[str] = None
     refunded_cents: int = 0
+    refund_mode: Optional[str] = None
+    bank_reference: Optional[str] = None
+    refund_reason: Optional[str] = None

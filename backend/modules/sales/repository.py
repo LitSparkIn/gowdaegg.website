@@ -62,7 +62,11 @@ class SaleRepository:
                 })
         
             elif transaction_type == "Payment":
-                and_conditions.append({"transaction_type": "Payment"})
+                and_conditions.append({"transaction_type": "Payment", "source": {"$ne": "ICICI_UPI_REFUND"}})
+            elif transaction_type == "Refund":
+                and_conditions.append({"source": "ICICI_UPI_REFUND"})
+            elif transaction_type == "PaymentActivity":
+                and_conditions.append({"transaction_type": {"$in": ["Payment", "Refund"]}})
 
         # Handle has_image filter
         if has_image:
