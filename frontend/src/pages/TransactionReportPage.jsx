@@ -55,6 +55,8 @@ const getSalesmanLabel = (sale) =>
 
 const TransactionReportPage = ({ paymentsOnly = false }) => {
   const reportTitle = paymentsOnly ? "Payment Report" : "Transaction Report";
+  const [refundPayment, setRefundPayment] = useState(null);
+  const [recordingRefund, setRecordingRefund] = useState(false);
   const { isReadOnly, isSuperadmin } = useUserRole();
   const [sales, setSales] = useState([]);
   const [sendingWhatsApp, setSendingWhatsApp] = useState({});
@@ -259,6 +261,23 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
     setSelectedRoute("");
     setSelectedImage("");
     setCurrentPage(1);
+  };
+
+  const recordRefund = async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setRecordingRefund(true);
+    try {
+      await api.post(`/payments/icici/record-refund/${encodeURIComponent(refundPayment.id)}`, values);
+      toast.success("Refund recorded");
+      setRefundPayment(null);
+      fetchSales();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Could not record the refund");
+    } finally {
+      setRecordingRefund(false);
+    }
   };
 
   const sendWhatsApp = async (saleId) => {
@@ -1242,7 +1261,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                           ? "bg-blue-100 text-blue-700" 
                           : "bg-purple-100 text-purple-700"
                       )}>
-                        {sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")}
+                        {sale.source === "ICICI_UPI_REFUND" ? "Refund" : sale.transaction_type || (sale.crates > 0 ? "Sale" : "Collection")}
                       </span>
                     </div>
                     <div>
@@ -1370,7 +1389,13 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                         {sale.image_url ? "Replace" : "Add"} Image
                       </Button>
                     )}
-                    <Button
+                    {paymentsOnly && isSuperadmin && sale.source === "ICICI_UPI" &&
+                      sale.collected_amount * 100 > sale.refunded_cents && (
+                        <Button size="sm" variant="outline" onClick={() => setRefundPayment(sale)}>
+                          Record Refund
+                        </Button>
+                    )}
+                    {sale.source !== "ICICI_UPI_REFUND" && <Button
                       size="sm"
                       onClick={() => sendWhatsApp(sale.id)}
                       disabled={sendingWhatsApp[sale.id]}
@@ -1383,7 +1408,7 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
                         <MessageCircle size={14} className="mr-1" />
                       )}
                       WhatsApp
-                    </Button>
+                    </Button>}
                     {!isReadOnly && sale.transaction_type !== "Payment" && (
                       <Button
                         size="sm"
@@ -1417,6 +1442,36 @@ const TransactionReportPage = ({ paymentsOnly = false }) => {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(refundPayment)} onOpenChange={(open) => {
+        if (!open && !recordingRefund) setRefundPayment(null);
+      }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Record Refund</DialogTitle></DialogHeader>
+          {refundPayment && (
+            <form onSubmit={recordRefund} className="space-y-3">
+              <p>Record money already returned to {refundPayment.shop_name}.</p>
+              <label className="block">Refund amount (₹)
+                <Input name="amount" type="number" min="0.01" step="0.01" required
+                  max={(refundPayment.collected_amount - refundPayment.refunded_cents / 100).toFixed(2)} />
+              </label>
+              <label className="block">Refund date
+                <Input name="refund_date" type="date" defaultValue={format(new Date(), "yyyy-MM-dd")} required />
+              </label>
+              <label className="block">Bank reference
+                <Input name="bank_reference" minLength={6} maxLength={64} required />
+              </label>
+              <label className="block">Reason
+                <Input name="reason" maxLength={500} required />
+              </label>
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={recordingRefund} onClick={() => setRefundPayment(null)}>Cancel</Button>
+                <Button type="submit" disabled={recordingRefund}>{recordingRefund ? "Recording…" : "Record Refund"}</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Recalculate Confirmation Dialog */}
       <AlertDialog open={showRecalculateDialog} onOpenChange={setShowRecalculateDialog}>

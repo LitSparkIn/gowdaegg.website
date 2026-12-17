@@ -536,7 +536,9 @@ class SaleService:
                 sale_date=sale["sale_date"],
                 sale_time=sale.get("sale_time", "00:00:00"),
                 created_at=sale["created_at"],
-                credit_threshold=credit_threshold
+                credit_threshold=credit_threshold,
+                source=sale.get("source"),
+                refunded_cents=sale.get("refunded_cents", 0),
             ))
         
         return {

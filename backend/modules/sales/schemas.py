@@ -79,3 +79,5 @@ class SaleWithDetailsResponse(BaseModel):
     sale_time: str
     created_at: str
     credit_threshold: float = 0.0
+    source: Optional[str] = None
+    refunded_cents: int = 0
