@@ -55,7 +55,10 @@ jobs:
       working-directory: frontend
     - run: CI=false && npm run build:${{env.BUILD_FLAG}}
       working-directory: frontend
-    - run: mkdir -p client-packaged && tar -czvf client-packaged/package.tar.gz -C frontend/build .
-    - run: rsync -a  -e "ssh -o StrictHostKeyChecking=no" --delete client-packaged/ ${{env.SSH_USER}}@${{env.SSH_HOST}}:/home/gowdaegg/tmp/client-temp/
-    - run: ssh -o StrictHostKeyChecking=no ${{env.SSH_USER}}@${{env.SSH_HOST}} "rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/static && rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/asset-manifest.json && rm -rf /home/gowdaegg/htdocs/gowdaegg.shop/index.html"
-    - run: ssh -o StrictHostKeyChecking=no ${{env.SSH_USER}}@${{env.SSH_HOST}} "tar -xf /home/gowdaegg/tmp/client-temp/package.tar.gz -C /home/gowdaegg/htdocs/gowdaegg.shop"
+    - name: Upload assets, then publish the entry page
+      env:
+        DEPLOY_ROOT: ${{ env.SSH_USER }}@${{ env.SSH_HOST }}:/home/gowdaegg/htdocs/gowdaegg.shop/
+      run: |
+        test -s frontend/build/index.html
+        rsync -a -e "ssh -o StrictHostKeyChecking=no" --exclude=/index.html frontend/build/ "$DEPLOY_ROOT"
+        rsync -a -e "ssh -o StrictHostKeyChecking=no" frontend/build/index.html "$DEPLOY_ROOT"

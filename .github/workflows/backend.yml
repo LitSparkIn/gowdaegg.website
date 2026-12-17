@@ -53,7 +53,6 @@ jobs:
           git reset --hard &&
           git pull &&
           cd /home/gowdaegg-api/htdocs/api.gowdaegg.shop/gowdaegg.website/backend &&
-          docker compose -p gowdaegg_backend_app down &&
           docker compose -p gowdaegg_backend_app build --pull &&
-          docker compose -p gowdaegg_backend_app up -d
+          docker compose -p gowdaegg_backend_app up -d --no-build
         "
