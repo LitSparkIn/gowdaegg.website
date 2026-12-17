@@ -28,7 +28,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments/icici", tags=["ICICI UPI"])
 
 
-def _recent_pending_query():
 class RecordedRefund(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     refund_date: date
@@ -120,6 +119,7 @@ async def record_refund(
     return {"refund_id": refund_id}
 
 
+def _recent_pending_query():
     return {
         "status": "PENDING",
         "created_at": {"$gte": (get_ist_now() - timedelta(hours=48)).isoformat()},
