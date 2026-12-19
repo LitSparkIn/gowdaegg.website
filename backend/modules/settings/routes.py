@@ -7,7 +7,7 @@ from core.database import get_database
 from core.response import success_response
 from core.timezone import get_ist_now
 from auth.security import get_current_user
-from modules.settings.schemas import SettingsUpdateRequest, SettingsResponse
+from modules.settings.schemas import DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE, SettingsUpdateRequest, SettingsResponse
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
@@ -68,6 +68,7 @@ async def get_settings(
         firebase_service_account_json_set=bool(settings.get("firebase_service_account_json")),
         todays_egg_rate=settings.get("todays_egg_rate", 0.0),
         allow_multiple_reports=settings.get("allow_multiple_reports", False),
+        minimum_supported_version_code=settings.get("minimum_supported_version_code", DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE),
         updated_at=settings.get("updated_at", "")
     )
     
@@ -149,6 +150,8 @@ async def update_settings(
         update_data["todays_egg_rate"] = request.todays_egg_rate
     if request.allow_multiple_reports is not None:
         update_data["allow_multiple_reports"] = request.allow_multiple_reports
+    if request.minimum_supported_version_code is not None:
+        update_data["minimum_supported_version_code"] = request.minimum_supported_version_code
     
     if update_data:
         update_data["updated_at"] = get_ist_now().isoformat()
@@ -177,6 +180,7 @@ async def update_settings(
         firebase_service_account_json_set=bool(updated_settings.get("firebase_service_account_json")),
         todays_egg_rate=updated_settings.get("todays_egg_rate", 0.0),
         allow_multiple_reports=updated_settings.get("allow_multiple_reports", False),
+        minimum_supported_version_code=updated_settings.get("minimum_supported_version_code", DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE),
         updated_at=updated_settings.get("updated_at", "")
     )
     

@@ -22,6 +22,7 @@ from modules.icici_upi.service import (
     ICICIUPIPaymentValidationError,
 )
 from core.config import settings
+from modules.settings.schemas import DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE
 
 router = APIRouter(prefix="/customer", tags=["Customer App"])
 
@@ -68,12 +69,18 @@ async def get_home(
     shop = await service.get_shop_for_customer(current_user["sub"])
     customer = await service._customer_payload(shop)
     transactions = await service.get_transactions(shop["id"], collection=False, limit=5)
+    app_settings = await service.db.settings.find_one(
+        {"id": "global_settings"}, {"_id": 0, "minimum_supported_version_code": 1}
+    )
     return success_response(
         data={
             "balance": shop.get("previous_dues", 0),
             "tray_balance": shop.get("tray_balance", 0),
             "shop": customer,
             "last_transactions": transactions,
+            "minimum_supported_version_code": (app_settings or {}).get(
+                "minimum_supported_version_code", DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE
+            ),
         },
         message="Customer home fetched successfully",
     )

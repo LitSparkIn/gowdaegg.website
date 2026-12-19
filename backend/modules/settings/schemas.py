@@ -1,5 +1,7 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
+
+DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE = 7
 
 class SettingsUpdateRequest(BaseModel):
     """Schema for updating settings"""
@@ -18,6 +20,7 @@ class SettingsUpdateRequest(BaseModel):
     firebase_service_account_json: Optional[str] = None
     todays_egg_rate: Optional[float] = None
     allow_multiple_reports: Optional[bool] = None
+    minimum_supported_version_code: Optional[int] = Field(default=None, strict=True, ge=1)
 
 class SettingsResponse(BaseModel):
     """Schema for settings response"""
@@ -38,4 +41,5 @@ class SettingsResponse(BaseModel):
     firebase_service_account_json_set: bool = False
     todays_egg_rate: Optional[float] = 0.0
     allow_multiple_reports: bool = False
+    minimum_supported_version_code: int = DEFAULT_MINIMUM_SUPPORTED_VERSION_CODE
     updated_at: str

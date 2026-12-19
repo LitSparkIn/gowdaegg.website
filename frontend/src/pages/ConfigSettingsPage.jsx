@@ -45,6 +45,7 @@ const ConfigSettingsPage = () => {
     whatsapp_api_token_set: false,
     msg91_auth_key_set: false,
     allow_multiple_reports: false,
+    minimum_supported_version_code: "7",
   });
   
   const [showWhatsAppToken, setShowWhatsAppToken] = useState(false);
@@ -99,6 +100,7 @@ const ConfigSettingsPage = () => {
         whatsapp_api_token_set: data.whatsapp_api_token_set || false,
         msg91_auth_key_set: data.msg91_auth_key_set || false,
         allow_multiple_reports: data.allow_multiple_reports || false,
+        minimum_supported_version_code: String(data.minimum_supported_version_code ?? 7),
       });
     } catch (error) {
       console.error("Error fetching settings:", error);
@@ -137,6 +139,11 @@ const ConfigSettingsPage = () => {
   };
 
   const handleSaveCredentials = async () => {
+    const versionCode = Number(settings.minimum_supported_version_code);
+    if (!Number.isSafeInteger(versionCode) || versionCode < 1) {
+      toast.error("Enter a positive whole number for the minimum supported version code.");
+      return;
+    }
     try {
       setSaving(true);
       
@@ -169,6 +176,7 @@ const ConfigSettingsPage = () => {
       }
       updateData.firebase_enabled = settings.firebase_enabled;
       updateData.daily_summary_auto_submit_enabled = settings.daily_summary_auto_submit_enabled;
+      updateData.minimum_supported_version_code = versionCode;
       if (settings.firebase_service_account_json) {
         updateData.firebase_service_account_json = settings.firebase_service_account_json;
       }
@@ -740,6 +748,23 @@ const ConfigSettingsPage = () => {
                 checked={settings.daily_summary_auto_submit_enabled}
                 onCheckedChange={(checked) => setSettings(prev => ({
                   ...prev, daily_summary_auto_submit_enabled: checked
+                }))}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="space-y-2 pt-6">
+              <Label htmlFor="customer-minimum-version">Customer App Minimum Supported Version Code</Label>
+              <Input
+                id="customer-minimum-version"
+                type="number"
+                min="1"
+                step="1"
+                className="max-w-xs"
+                value={settings.minimum_supported_version_code}
+                onChange={(event) => setSettings(prev => ({
+                  ...prev, minimum_supported_version_code: event.target.value
                 }))}
               />
             </CardContent>
